@@ -32,7 +32,7 @@ jobs:
           RESPONSE=$(curl -s -H "Authorization: Bearer $GITHUB_TOKEN" "$API_URL")
 
           TAG=$(echo "$RESPONSE" | jq -r .tag_name)
-          VERSION="${TAG#v}"   # 去掉 tag 开头的 v，得到版本号
+          VERSION="${TAG#v}"
           HTML_URL=$(echo "$RESPONSE" | jq -r .html_url)
 
           ASSET_NAME="TomatoNovelDownloader-Linux_amd64-${TAG}"
@@ -100,4 +100,5 @@ jobs:
           gh release create "$RELEASE_TAG" \
             "${{ steps.novel.outputs.file }}" \
             --title "${{ steps.novel.outputs.name }}（book_id: ${{ inputs.book_id }}）" \
-            --notes-file release_notes.md
+            --notes-file release_notes.md \
+            --repo "${{ github.repository }}"
