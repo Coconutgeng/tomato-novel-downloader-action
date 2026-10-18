@@ -1,0 +1,103 @@
+name: 下载番茄小说
+
+on:
+  workflow_dispatch:
+    inputs:
+      book_id:
+        description: "小说 book_id"
+        required: true
+        type: string
+      novel_format:
+        description: "下载小说格式"
+        required: true
+        type: choice
+        options:
+          - epub
+          - pdf
+          - txt
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: 获取最新 Release 信息
+        id: release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          API_URL="https://api.github.com/repos/zhongbai2333/Tomato-Novel-Downloader/releases/latest"
+          RESPONSE=$(curl -s -H "Authorization: Bearer $GITHUB_TOKEN" "$API_URL")
+
+          TAG=$(echo "$RESPONSE" | jq -r .tag_name)
+          VERSION="${TAG#v}"   # 去掉 tag 开头的 v，得到版本号
+          HTML_URL=$(echo "$RESPONSE" | jq -r .html_url)
+
+          ASSET_NAME="TomatoNovelDownloader-Linux_amd64-${TAG}"
+          DOWNLOAD_URL=$(echo "$RESPONSE" | jq -r ".assets[] | select(.name == \"${ASSET_NAME}\") | .browser_download_url")
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "html_url=${HTML_URL}" >> "$GITHUB_OUTPUT"
+          echo "download_url=${DOWNLOAD_URL}" >> "$GITHUB_OUTPUT"
+
+          echo "最新 Release: $HTML_URL"
+          echo "版本号: $VERSION"
+          echo "下载链接: $DOWNLOAD_URL"
+
+      - name: 下载下载器并赋执行权限
+        run: |
+          ASSET_NAME="TomatoNovelDownloader-Linux_amd64-${{ steps.release.outputs.tag }}"
+          curl -L -o "$ASSET_NAME" "${{ steps.release.outputs.download_url }}"
+          chmod +x "$ASSET_NAME"
+          ls -lh "$ASSET_NAME"
+
+      - name: 准备工作目录
+        run: |
+          mkdir -p "${{ inputs.book_id }}"
+          touch "${{ inputs.book_id }}/downloaded_chapters.jsonl"
+          touch "${{ inputs.book_id }}/status.json"
+          printf 'novel_format: %s\n' "${{ inputs.novel_format }}" > config.yml
+          cat config.yml
+
+      - name: 执行下载
+        run: |
+          ./TomatoNovelDownloader-Linux_amd64-${{ steps.release.outputs.tag }} --update "${{ inputs.book_id }}"
+
+      - name: 定位下载的小说文件
+        id: novel
+        run: |
+          NOVEL_FILE=$(find . -maxdepth 1 -type f -name "*.${{ inputs.novel_format }}" | head -n 1)
+          if [ -z "$NOVEL_FILE" ]; then
+            echo "未找到下载的小说文件！"
+            ls -la
+            exit 1
+          fi
+          NOVEL_NAME=$(basename "$NOVEL_FILE" ".${{ inputs.novel_format }}")
+          echo "file=${NOVEL_FILE#./}" >> "$GITHUB_OUTPUT"
+          echo "name=${NOVEL_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: 创建 Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RELEASE_TAG="novel-${{ inputs.book_id }}-$(date +%Y%m%d%H%M%S)"
+          {
+            echo "### 番茄小说下载完成"
+            echo ""
+            echo "- **book_id**: ${{ inputs.book_id }}"
+            echo "- **小说名称**: ${{ steps.novel.outputs.name }}"
+            echo "- **格式**: ${{ inputs.novel_format }}"
+            echo "- **触发事件**: ${{ github.event_name }}（手动触发）"
+            echo "- **触发者**: ${{ github.actor }}"
+            echo "- **触发时间**: $(date -u +"%Y-%m-%d %H:%M:%S UTC")"
+            echo "- **下载器版本**: ${{ steps.release.outputs.tag }}"
+            echo "- **下载器 Release**: ${{ steps.release.outputs.html_url }}"
+          } > release_notes.md
+
+          gh release create "$RELEASE_TAG" \
+            "${{ steps.novel.outputs.file }}" \
+            --title "${{ steps.novel.outputs.name }}（book_id: ${{ inputs.book_id }}）" \
+            --notes-file release_notes.md
