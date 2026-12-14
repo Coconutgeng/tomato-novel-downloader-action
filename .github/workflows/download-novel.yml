@@ -62,6 +62,7 @@ jobs:
           touch "${{ inputs.book_id }}/status.json"
           printf 'novel_format: %s\n' "${{ inputs.novel_format }}" > config.yml
           cat config.yml
+          chmod 777 ./config.yml
 
       - name: 执行下载
         run: |
