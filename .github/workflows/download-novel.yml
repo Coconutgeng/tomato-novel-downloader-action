@@ -66,7 +66,7 @@ jobs:
 
       - name: 执行下载
         run: |
-          ./TomatoNovelDownloader-Linux_amd64-${{ steps.release.outputs.tag }} --update "${{ inputs.book_id }}" --config-recovery defaults
+          ./TomatoNovelDownloader-Linux_amd64-${{ steps.release.outputs.tag }} --update "${{ inputs.book_id }}" --config-recovery trust
 
       - name: 定位下载的小说文件
         id: novel
