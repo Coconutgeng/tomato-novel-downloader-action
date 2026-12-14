@@ -75,6 +75,7 @@ jobs:
           if [ -z "$NOVEL_FILE" ]; then
             echo "未找到下载的小说文件！"
             ls -la
+            cat config.yml
             exit 1
           fi
           NOVEL_NAME=$(basename "$NOVEL_FILE" ".${{ inputs.novel_format }}")
